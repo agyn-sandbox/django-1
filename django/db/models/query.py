@@ -21,7 +21,9 @@ from django.db.models.expressions import Case, Expression, F, Ref, Value, When
 from django.db.models.functions import Cast, Trunc
 from django.db.models.query_utils import FilteredRelation, Q
 from django.db.models.sql.constants import CURSOR, GET_ITERATOR_CHUNK_SIZE
-from django.db.models.utils import create_namedtuple_class, resolve_callables
+from django.db.models.utils import (
+    convert_returning_values, create_namedtuple_class, resolve_callables,
+)
 from django.utils import timezone
 from django.utils.functional import cached_property, partition
 
@@ -503,9 +505,12 @@ class QuerySet:
                     objs_with_pk, fields, batch_size, ignore_conflicts=ignore_conflicts,
                 )
                 for obj_with_pk, results in zip(objs_with_pk, returned_columns):
-                    for result, field in zip(results, opts.db_returning_fields):
+                    if results is None:
+                        continue
+                    converted = convert_returning_values(connection, opts.db_returning_fields, results)
+                    for value, field in zip(converted, opts.db_returning_fields):
                         if field != opts.pk:
-                            setattr(obj_with_pk, field.attname, result)
+                            setattr(obj_with_pk, field.attname, value)
                 for obj_with_pk in objs_with_pk:
                     obj_with_pk._state.adding = False
                     obj_with_pk._state.db = self.db
@@ -517,8 +522,11 @@ class QuerySet:
                 if connection.features.can_return_rows_from_bulk_insert and not ignore_conflicts:
                     assert len(returned_columns) == len(objs_without_pk)
                 for obj_without_pk, results in zip(objs_without_pk, returned_columns):
-                    for result, field in zip(results, opts.db_returning_fields):
-                        setattr(obj_without_pk, field.attname, result)
+                    if results is None:
+                        continue
+                    converted = convert_returning_values(connection, opts.db_returning_fields, results)
+                    for value, field in zip(converted, opts.db_returning_fields):
+                        setattr(obj_without_pk, field.attname, value)
                     obj_without_pk._state.adding = False
                     obj_without_pk._state.db = self.db
 

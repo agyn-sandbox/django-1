@@ -32,7 +32,7 @@ from django.db.models.query import F, Q
 from django.db.models.signals import (
     class_prepared, post_init, post_save, pre_init, pre_save,
 )
-from django.db.models.utils import make_model_tuple
+from django.db.models.utils import convert_returning_values, make_model_tuple
 from django.utils.encoding import force_str
 from django.utils.hashable import make_hashable
 from django.utils.text import capfirst, get_text_list
@@ -871,7 +871,9 @@ class Model(metaclass=ModelBase):
             returning_fields = meta.db_returning_fields
             results = self._do_insert(cls._base_manager, using, fields, returning_fields, raw)
             if results:
-                for value, field in zip(results[0], returning_fields):
+                connection = connections[using]
+                converted_values = convert_returning_values(connection, returning_fields, results[0])
+                for value, field in zip(converted_values, returning_fields):
                     setattr(self, field.attname, value)
         return updated
 
